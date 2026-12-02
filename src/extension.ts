@@ -9,6 +9,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import type { Provider, StreamOptions } from "@earendil-works/pi-ai/compat";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { IFM_API_KEY_ENV, IFM_DEFAULT_BASE_URL, IFM_PROVIDER_ID } from "./constants.ts";
 import { createIfmDiscovery } from "./discovery.ts";
@@ -189,6 +190,28 @@ export function makeIfmCleaner() {
 	});
 }
 
+/**
+ * Fetch scoped to this provider: SSE bodies are rewritten through
+ * makeIfmCleaner. Injected via stream options instead of patching
+ * the process-wide fetch.
+ */
+export function makeIfmFetch(base: typeof fetch = globalThis.fetch.bind(globalThis)): typeof fetch {
+	return async (input, init) => {
+		const res = await base(input, init);
+		try {
+			const ct = res.headers?.get?.("content-type") ?? "";
+			if (!ct.includes("event-stream") || !res.body) return res;
+			return new Response(res.body.pipeThrough(makeIfmCleaner()), {
+				status: res.status,
+				statusText: res.statusText,
+				headers: res.headers,
+			});
+		} catch {
+			return res;
+		}
+	};
+}
+
 function ifmConfigPath(): string {
 	const base = process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi", "agent");
 	return join(base, "ifm.json");
@@ -238,7 +261,22 @@ export default async function ifmExtension(pi: ExtensionAPI): Promise<void> {
 		}
 	}
 
-	pi.registerProvider(provider);
+	// Repair leaked reasoning in IFM SSE streams through this provider's own
+	// fetch option instead of patching the process-wide fetch.
+	const ifmFetch = makeIfmFetch();
+	const ifmProvider: Provider<"openai-completions"> = {
+		...provider,
+		stream: (model, context, options) =>
+			provider.stream<"openai-completions">(model, context, {
+				// Cast to the concrete options type: spreading the generic ApiStreamOptions<T>
+				// taints every prop with `undefined`, which exactOptionalPropertyTypes rejects.
+				...((options ?? {}) as StreamOptions),
+				fetch: options?.fetch ?? ifmFetch,
+			}),
+		streamSimple: (model, context, options) =>
+			provider.streamSimple(model, context, { ...options, fetch: options?.fetch ?? ifmFetch }),
+	};
+	pi.registerProvider(ifmProvider);
 
 	pi.on("before_provider_headers", (event, ctx) => {
 		if (ctx.model?.provider !== IFM_PROVIDER_ID) return;
@@ -360,33 +398,4 @@ export default async function ifmExtension(pi: ExtensionAPI): Promise<void> {
 			ctx.ui.notify("Usage: /ifm [status|refresh]", "warning");
 		},
 	});
-
-	// Patch fetch once per process to repair leaked reasoning in SSE streams.
-	const ifmHost = baseUrl.replace(/^https?:\/\//, "").split("/")[0] || "api.ifm.ai";
-	const g = globalThis as Record<string, unknown>;
-	if (!g.__ifmFetchPatched) {
-		g.__ifmFetchPatched = true;
-		const origFetch = globalThis.fetch.bind(globalThis);
-		g.fetch = async (input: unknown, init?: unknown) => {
-			const res = await origFetch(input as Parameters<typeof fetch>[0], init as RequestInit);
-			try {
-				const url =
-					typeof input === "string"
-						? input
-						: input instanceof URL
-							? input.href
-							: (input as { url?: string } | null)?.url;
-				if (!url?.includes(ifmHost)) return res;
-				const ct = res.headers?.get?.("content-type") ?? "";
-				if (!ct.includes("event-stream") || !res.body) return res;
-				return new Response(res.body.pipeThrough(makeIfmCleaner()), {
-					status: res.status,
-					statusText: res.statusText,
-					headers: res.headers,
-				});
-			} catch {
-				return res;
-			}
-		};
-	}
 }
