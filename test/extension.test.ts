@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { IFM_PROVIDER_ID } from "../src/constants.ts";
-import ifmExtension, { makeIfmCleaner } from "../src/extension.ts";
+import ifmExtension, { makeIfmCleaner, makeIfmFetch } from "../src/extension.ts";
 
 type Handler = (event: any, ctx: any) => unknown;
 
@@ -44,6 +44,30 @@ describe("ifm extension", () => {
 		ifmExtension(pi);
 		expect(providers.map((provider) => provider.id)).toEqual([IFM_PROVIDER_ID]);
 		expect([...commands.keys()]).toEqual(["ifm"]);
+	});
+
+	test("leaves the process-wide fetch untouched", () => {
+		const { pi } = createFakePi();
+		const original = globalThis.fetch;
+		ifmExtension(pi);
+		expect(globalThis.fetch).toBe(original);
+	});
+
+	test("scoped fetch rewrites event-stream bodies and passes JSON through", async () => {
+		const scoped = makeIfmFetch(
+			async () =>
+				new Response('data: {"choices":[{"delta":{"content":"thinking</ifm|think>answer"}}]}\n', {
+					headers: { "content-type": "text/event-stream" },
+				}),
+		);
+		const out = await scoped("https://api.ifm.ai/v1/chat/completions");
+		const text = await out.text();
+		expect(text).toContain("reasoning_content");
+		expect(text).toContain("answer");
+
+		const json = new Response("{}", { headers: { "content-type": "application/json" } });
+		const passthrough = await makeIfmFetch(async () => json)("https://api.ifm.ai/v1/models");
+		expect(passthrough).toBe(json);
 	});
 
 	test("normalizes payloads only for the ifm provider", () => {
