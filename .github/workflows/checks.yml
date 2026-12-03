@@ -1,4 +1,4 @@
-name: CI
+name: checks
 
 on:
   pull_request:
@@ -6,14 +6,12 @@ on:
     branches: [main]
 
 jobs:
-  verify:
+  checks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+      # - uses: oven-sh/setup-bun@v2
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
