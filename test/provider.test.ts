@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { IFM_DEFAULT_BASE_URL, IFM_PROVIDER_ID } from "../src/constants.ts";
 import type { IfmChatModelDescriptor, IfmDiscovery } from "../src/discovery.ts";
-import { createIfmProvider, toIfmModel } from "../src/provider.ts";
+import { createIfmFetchModels, createIfmProvider, toIfmModel } from "../src/provider.ts";
 
 const descriptor: IfmChatModelDescriptor = {
 	id: "IFM/K2-Horizon-375B-A23B",
@@ -111,6 +111,32 @@ describe("createIfmProvider", () => {
 		// With no stored models and no credential, fetchModels returns [].
 		expect(provider.getModels()).toEqual([]);
 		expect(updateCalled).toBe(true);
+	});
+});
+
+describe("createIfmFetchModels", () => {
+	test("returns stored models without discovery during the offline pass", async () => {
+		let fetchCalls = 0;
+		const fetchModels = createIfmFetchModels({
+			discovery: {
+				...fakeDiscovery([]),
+				fetchModels: async () => {
+					fetchCalls += 1;
+					return [];
+				},
+			},
+			baseUrl: IFM_DEFAULT_BASE_URL,
+		});
+		const models = await fetchModels({
+			credential: { type: "api_key", key: "test-key" },
+			allowNetwork: false,
+			stored: { models: [descriptor] },
+			publish: async () => true,
+			signal: new AbortController().signal,
+			baseUrl: IFM_DEFAULT_BASE_URL,
+		});
+		expect(fetchCalls).toBe(0);
+		expect(models.map((model) => model.id)).toEqual([descriptor.id]);
 	});
 });
 

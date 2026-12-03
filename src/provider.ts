@@ -13,6 +13,7 @@ import {
 	type Model,
 	openAICompletionsApi,
 	type Provider,
+	type RefreshModelsContext,
 } from "@earendil-works/pi-ai/compat";
 import {
 	IFM_API_KEY_ENV,
@@ -44,6 +45,52 @@ export function toIfmModel(descriptor: IfmChatModelDescriptor): Model<"openai-co
 }
 
 /**
+ * Provider `fetchModels` handler, exported for direct tests: pi-ai's
+ * createProvider wrapper short-circuits `refreshModels` when allowNetwork is
+ * false, which would otherwise hide this handler's offline-pass guard.
+ */
+export function createIfmFetchModels(options: {
+	discovery: IfmDiscovery;
+	baseUrl: string;
+}): (context: RefreshModelsContext) => Promise<Model<"openai-completions">[]> {
+	const { discovery, baseUrl: defaultBaseUrl } = options;
+
+	return async (context) => {
+		const apiKey = context.credential?.type === "api_key" ? context.credential.key : undefined;
+		const storedModels = (context.stored?.models ?? [])
+			.filter((model) => model.provider === IFM_PROVIDER_ID)
+			.map((model) => {
+				// SAFETY: stored entries are this provider's own persisted catalog,
+				// written as IfmChatModelDescriptor-shaped models; ModelsStoreEntry
+				// only types them as the generic AnyModel.
+				const descriptor = model as unknown as IfmChatModelDescriptor;
+				return { ...descriptor, baseUrl: context.baseUrl ?? descriptor.baseUrl };
+			});
+
+		// Pi refreshes in two passes: an offline/cache-only pass with
+		// allowNetwork=false, then the network pass with the resolved credential.
+		// Stay on the restored catalog during the offline pass: no discovery, no
+		// network probe. pi-ai is a peerDependency ("*"), so we must not silently
+		// depend on createProvider's wrapper short-circuiting the offline pass
+		// for us.
+		if (!context.allowNetwork) return storedModels.map(toIfmModel);
+
+		// No credential: keep whatever Pi already restored.
+		if (!apiKey) return storedModels.map(toIfmModel);
+
+		const baseUrl = stripTrailingSlash(context.baseUrl ?? defaultBaseUrl);
+		const models = await discovery.fetchModels({
+			baseUrl,
+			apiKey,
+			providerId: IFM_PROVIDER_ID,
+			signal: context.signal,
+			storedModels,
+		});
+		return models.map(toIfmModel);
+	};
+}
+
+/**
  * Create the native IFM provider. The provider starts with no static models and
  * fills its catalog from `GET /v1/models` through `fetchModels`, which Pi
  * persists transactionally and restores offline.
@@ -70,27 +117,6 @@ export function createIfmProvider(options: CreateIfmProviderOptions = {}): Provi
 		},
 		models: [],
 		api: openAICompletionsApi(),
-		fetchModels: async (context) => {
-			const apiKey = context.credential?.type === "api_key" ? context.credential.key : undefined;
-			const storedModels = (context.stored?.models ?? [])
-				.filter((model) => model.provider === IFM_PROVIDER_ID)
-				.map((model) => ({
-					...(model as unknown as IfmChatModelDescriptor),
-					baseUrl: context.baseUrl ?? (model as unknown as IfmChatModelDescriptor).baseUrl,
-				}));
-
-			// No credential: keep whatever Pi already restored.
-			if (!apiKey) return storedModels.map(toIfmModel);
-
-			const baseUrl = stripTrailingSlash(context.baseUrl ?? defaultBaseUrl);
-			const models = await discovery.fetchModels({
-				baseUrl,
-				apiKey,
-				providerId: IFM_PROVIDER_ID,
-				signal: context.signal,
-				storedModels,
-			});
-			return models.map(toIfmModel);
-		},
+		fetchModels: createIfmFetchModels({ discovery, baseUrl: defaultBaseUrl }),
 	});
 }
