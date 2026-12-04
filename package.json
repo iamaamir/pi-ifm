@@ -3,19 +3,24 @@
 	"version": "0.2.0",
 	"description": "IFM (Institute of Foundation Models) provider for Pi: live model discovery, native auth, and OpenAI-compatible streaming.",
 	"type": "module",
+	"main": "./src/extension.ts",
+	"types": "./src/extension.ts",
 	"license": "MIT",
 	"author": "pi-ifm contributors",
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/iamaamir/pi-ifm.git"
+		"url": "https://github.com/iamaamir/pi-ifm.git"
 	},
+	"homepage": "https://github.com/iamaamir/pi-ifm",
+	"bugs": "https://github.com/iamaamir/pi-ifm/issues",
 	"keywords": [
 		"pi-package",
 		"pi",
 		"ifm",
 		"k2-horizon",
 		"jais",
-		"provider"
+		"provider",
+		"pi-extension"
 	],
 	"pi": {
 		"extensions": [
@@ -24,8 +29,8 @@
 	},
 	"files": [
 		"src",
-		"test",
 		"README.md",
+		"CHANGELOG.md",
 		"LICENSE"
 	],
 	"peerDependencies": {
