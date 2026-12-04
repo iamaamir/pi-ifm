@@ -63,14 +63,6 @@ Templates:
 - Test suite covering provider streaming, tool results, cancellation, and error paths
 - Biome formatting and linting (including strict TypeScript rules) plus a GitHub Actions workflow running lint, typecheck, and tests
 
-### Changed
-
-### Fixed
-
-- README claims corrected and install instructions fixed
-
-### Removed
-
 [Unreleased]: https://github.com/iamaamir/pi-ifm/compare/v0.2.0...HEAD
 [0.2.0]: https://github.com/iamaamir/pi-ifm/releases/tag/v0.2.0
 [0.1.0]: https://github.com/iamaamir/pi-ifm/releases/tag/v0.1.0
