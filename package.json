@@ -9,12 +9,10 @@
 	"author": "pi-ifm contributors",
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/iamaamir/pi-ifm.git"
+		"url": "https://github.com/iamaamir/pi-ifm.git"
 	},
-	"homepage": "https://github.com/iamaamir/pi-ifm#readme",
-	"bugs": {
-		"url": "https://github.com/iamaamir/pi-ifm/issues"
-	},
+	"homepage": "https://github.com/iamaamir/pi-ifm",
+	"bugs": "https://github.com/iamaamir/pi-ifm/issues",
 	"keywords": [
 		"pi-package",
 		"pi",
