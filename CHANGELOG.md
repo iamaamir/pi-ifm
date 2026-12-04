@@ -40,15 +40,9 @@ Templates:
 
 ## [0.2.0] - 2026-10-17
 
-### Added
-
-### Changed
-
 ### Fixed
 
 - `repository.url` in `package.json` now points at `github.com/iamaamir/pi-ifm` instead of a wrong repository
-
-### Removed
 
 ## [0.1.0] - 2026-10-17
 
